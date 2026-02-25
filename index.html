@@ -1,0 +1,1153 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>DEEP SCANNER</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;900&family=Share+Tech+Mono&family=Rajdhani:wght@300;400;600&display=swap');
+
+  :root {
+    --cream: #F8F4EE;
+    --cream2: #F0EAE0;
+    --cream3: #E8E0D4;
+    --gold: #C8A96E;
+    --gold2: #E8C87A;
+    --teal: #00D4C8;
+    --teal2: #00A8A0;
+    --red: #FF3A2F;
+    --dark: #1A1410;
+    --panel: rgba(248,244,238,0.92);
+    --glass: rgba(200,169,110,0.12);
+    --scan-green: #39FF14;
+    --scan-blue: #00D4FF;
+    --bone: #E8DFC8;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--cream);
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--dark);
+    overflow: hidden;
+    height: 100dvh;
+    width: 100vw;
+    position: relative;
+  }
+
+  /* Background grain texture */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 0;
+    opacity: 0.6;
+  }
+
+  /* === HEADER === */
+  .header {
+    position: fixed; top: 0; left: 0; right: 0;
+    z-index: 100;
+    background: linear-gradient(180deg, var(--cream) 60%, transparent);
+    padding: 12px 16px 8px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+
+  .logo {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: 1.1rem;
+    letter-spacing: 0.2em;
+    color: var(--dark);
+    display: flex; align-items: center; gap: 8px;
+  }
+
+  .logo-icon {
+    width: 28px; height: 28px;
+    border: 2px solid var(--gold);
+    border-radius: 50%;
+    position: relative;
+    display: flex; align-items: center; justify-content: center;
+    animation: pulse-ring 2s ease-in-out infinite;
+  }
+
+  .logo-icon::before {
+    content: '';
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--gold);
+    animation: pulse-dot 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse-ring {
+    0%,100% { box-shadow: 0 0 0 0 rgba(200,169,110,0.4); }
+    50% { box-shadow: 0 0 0 6px rgba(200,169,110,0); }
+  }
+  @keyframes pulse-dot {
+    0%,100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  .status-badge {
+    font-size: 0.6rem;
+    letter-spacing: 0.15em;
+    padding: 4px 10px;
+    border: 1px solid var(--gold);
+    border-radius: 20px;
+    color: var(--gold);
+    background: rgba(200,169,110,0.1);
+    animation: blink-badge 3s ease-in-out infinite;
+  }
+
+  @keyframes blink-badge {
+    0%,90%,100% { opacity: 1; }
+    95% { opacity: 0.3; }
+  }
+
+  /* === MAIN VIEWPORT === */
+  .viewport {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column;
+  }
+
+  .camera-wrap {
+    position: relative;
+    flex: 1;
+    overflow: hidden;
+    background: #000;
+  }
+
+  video {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+
+  canvas#main-canvas {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%;
+    z-index: 2;
+  }
+
+  canvas#processing-canvas {
+    display: none;
+  }
+
+  /* === HUD OVERLAYS === */
+  .hud {
+    position: absolute; inset: 0;
+    z-index: 10;
+    pointer-events: none;
+  }
+
+  /* Corner brackets */
+  .corner {
+    position: absolute;
+    width: 40px; height: 40px;
+    border-color: var(--gold);
+    border-style: solid;
+    opacity: 0.8;
+  }
+  .corner.tl { top: 60px; left: 10px; border-width: 2px 0 0 2px; }
+  .corner.tr { top: 60px; right: 10px; border-width: 2px 2px 0 0; }
+  .corner.bl { bottom: 10px; left: 10px; border-width: 0 0 2px 2px; }
+  .corner.br { bottom: 10px; right: 10px; border-width: 0 2px 2px 0; }
+
+  /* Scan line */
+  .scan-line {
+    position: absolute;
+    left: 10px; right: 10px;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--teal), var(--scan-green), var(--teal), transparent);
+    top: 60px;
+    animation: scan-sweep 3s ease-in-out infinite;
+    box-shadow: 0 0 12px var(--teal), 0 0 30px rgba(0,212,200,0.3);
+    z-index: 20;
+  }
+
+  @keyframes scan-sweep {
+    0% { top: 60px; opacity: 0; }
+    5% { opacity: 1; }
+    90% { opacity: 1; }
+    100% { top: calc(100% - 60px); opacity: 0; }
+  }
+
+  /* Grid overlay */
+  .grid-overlay {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(200,169,110,0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(200,169,110,0.06) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  /* Target reticle */
+  .reticle {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 80px; height: 80px;
+    border: 1px solid rgba(200,169,110,0.5);
+    border-radius: 50%;
+  }
+  .reticle::before, .reticle::after {
+    content: '';
+    position: absolute;
+    background: rgba(200,169,110,0.6);
+  }
+  .reticle::before { top: 50%; left: -12px; right: -12px; height: 1px; transform: translateY(-50%); }
+  .reticle::after { left: 50%; top: -12px; bottom: -12px; width: 1px; transform: translateX(-50%); }
+
+  /* Data readouts */
+  .data-tl {
+    position: absolute;
+    top: 70px; left: 16px;
+    font-size: 0.55rem;
+    line-height: 1.8;
+    color: var(--gold);
+    opacity: 0.9;
+  }
+
+  .data-tr {
+    position: absolute;
+    top: 70px; right: 16px;
+    font-size: 0.55rem;
+    line-height: 1.8;
+    color: var(--teal);
+    text-align: right;
+    opacity: 0.9;
+  }
+
+  .data-bl {
+    position: absolute;
+    bottom: 16px; left: 16px;
+    font-size: 0.55rem;
+    line-height: 1.8;
+    color: var(--gold);
+    opacity: 0.9;
+  }
+
+  .data-br {
+    position: absolute;
+    bottom: 16px; right: 16px;
+    font-size: 0.55rem;
+    line-height: 1.8;
+    color: var(--scan-green);
+    text-align: right;
+    opacity: 0.9;
+  }
+
+  /* === BOTTOM PANEL === */
+  .bottom-panel {
+    background: linear-gradient(0deg, var(--cream) 0%, var(--cream2) 100%);
+    border-top: 1px solid var(--cream3);
+    padding: 12px 16px 20px;
+    z-index: 50;
+    flex-shrink: 0;
+    position: relative;
+  }
+
+  /* Mode selector */
+  .modes {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 12px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+  .modes::-webkit-scrollbar { display: none; }
+
+  .mode-btn {
+    flex-shrink: 0;
+    padding: 6px 12px;
+    border: 1px solid var(--cream3);
+    background: var(--cream);
+    border-radius: 20px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.6rem;
+    font-weight: bold;
+    letter-spacing: 0.1em;
+    color: hwb(0 3% 97%);
+    cursor: pointer;
+    transition: all 0.2s;
+    white-space: nowrap;
+  }
+
+  .mode-btn.active {
+    border-color: var(--gold);
+    color: var(--gold);
+    background: rgba(200,169,110,0.08);
+    box-shadow: 0 0 12px rgba(200,169,110,0.2);
+  }
+
+  .mode-btn:active { transform: scale(0.95); }
+
+  /* Controls row */
+  .controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    justify-content: center;
+  }
+
+  .ctrl-btn {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    border: 1px solid var(--cream3);
+    background: var(--cream);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    font-size: 1rem;
+    transition: all 0.2s;
+    color: var(--dark);
+  }
+
+  .ctrl-btn:active { transform: scale(0.9); }
+
+  .capture-btn {
+    width: 64px; height: 64px;
+    border-radius: 50%;
+    border: 3px solid var(--gold);
+    background: var(--cream);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    position: relative;
+    transition: all 0.2s;
+    box-shadow: 0 0 20px rgba(200,169,110,0.3);
+  }
+
+  .capture-btn::before {
+    content: '';
+    width: 48px; height: 48px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--gold), var(--gold2));
+    transition: all 0.2s;
+  }
+
+  .capture-btn:active::before { transform: scale(0.85); }
+  .capture-btn:active { box-shadow: 0 0 30px rgba(200,169,110,0.6); }
+
+  /* Detection bar */
+  .detection-bar {
+    position: absolute;
+    top: -1px; left: 0; right: 0;
+    height: 3px;
+    background: var(--cream3);
+    overflow: hidden;
+  }
+
+  .detection-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--teal), var(--scan-green));
+    width: 0%;
+    transition: width 0.3s;
+    box-shadow: 0 0 8px var(--teal);
+  }
+
+  /* Analysis popup */
+  .analysis-popup {
+    position: fixed;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%) scale(0.8);
+    background: var(--cream);
+    border: 1px solid var(--gold);
+    border-radius: 12px;
+    padding: 20px;
+    width: 280px;
+    z-index: 200;
+    opacity: 0;
+    transition: all 0.3s cubic-bezier(0.34,1.56,0.64,1);
+    pointer-events: none;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.15), 0 0 40px rgba(200,169,110,0.2);
+  }
+
+  .analysis-popup.show {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+    pointer-events: all;
+  }
+
+  .popup-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.7rem;
+    letter-spacing: 0.2em;
+    color: var(--gold);
+    margin-bottom: 12px;
+    display: flex; align-items: center; gap: 8px;
+  }
+
+  .popup-title::before {
+    content: '';
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--scan-green);
+    box-shadow: 0 0 6px var(--scan-green);
+    animation: pulse-dot 1s infinite;
+  }
+
+  .analysis-row {
+    display: flex; justify-content: space-between;
+    align-items: center;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--cream3);
+    font-size: 0.65rem;
+  }
+
+  .analysis-row:last-child { border-bottom: none; }
+
+  .analysis-label { color: hsl(0, 0%, 15%); }
+  .analysis-value { color: var(--dark); font-weight: 600; }
+  .analysis-value.highlight { color: var(--teal); }
+  .analysis-value.warning { color: var(--red); }
+
+  .analysis-bar-wrap {
+    width: 80px; height: 4px;
+    background: var(--cream3);
+    border-radius: 2px;
+    overflow: hidden;
+  }
+
+  .analysis-bar-fill {
+    height: 100%;
+    border-radius: 2px;
+    background: linear-gradient(90deg, var(--teal), var(--scan-green));
+    transition: width 1s ease;
+  }
+
+  .popup-close {
+    width: 100%; margin-top: 12px;
+    padding: 8px;
+    background: #e6b967d7;
+    border: 1px solid var(--gold);
+    border-radius: 8px;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.65rem;
+    color: var(--gold);
+    cursor: pointer;
+    letter-spacing: 0.1em;
+    transition: all 0.2s;
+  }
+
+  .popup-close:hover { background: #df9a1aea; }
+
+  /* Capture flash */
+  .flash {
+    position: fixed; inset: 0;
+    background: var(--cream);
+    z-index: 500;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.05s;
+  }
+  .flash.active { opacity: 1; transition: opacity 0s; }
+
+  /* Camera not available */
+  .no-camera {
+    position: fixed; inset: 0;
+    background: var(--cream);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    z-index: 1000;
+    padding: 40px;
+    text-align: center;
+  }
+
+  .no-camera .icon {
+    font-size: 3rem;
+    opacity: 0.4;
+  }
+
+  .no-camera h2 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 1rem;
+    letter-spacing: 0.15em;
+    color: var(--dark);
+  }
+
+  .no-camera p {
+    font-size: 0.7rem;
+    color: #888;
+    line-height: 1.7;
+    max-width: 280px;
+  }
+
+  .start-btn {
+    padding: 12px 28px;
+    background: linear-gradient(135deg, var(--gold), var(--gold2));
+    border: none;
+    border-radius: 30px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.7rem;
+    letter-spacing: 0.15em;
+    color: var(--dark);
+    cursor: pointer;
+    box-shadow: 0 4px 20px rgba(200,169,110,0.4);
+    transition: all 0.2s;
+  }
+
+  .start-btn:active { transform: scale(0.95); }
+
+  /* Waveform */
+  .waveform {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 20px;
+  }
+
+  .wave-bar {
+    width: 2px;
+    background: var(--gold);
+    border-radius: 1px;
+    animation: wave-anim 1.2s ease-in-out infinite;
+  }
+
+  @keyframes wave-anim {
+    0%, 100% { height: 4px; opacity: 0.4; }
+    50% { height: 18px; opacity: 1; }
+  }
+
+  /* Intro animation */
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .bottom-panel { animation: fadeInUp 0.6s 0.3s both; }
+  .header { animation: fadeInUp 0.6s 0.1s both; }
+</style>
+</head>
+<body>
+
+<div class="flash" id="flash"></div>
+
+<!-- Header -->
+<header class="header">
+  <div class="logo">
+    <div class="logo-icon"></div>
+    NEXUS<span style="color:var(--gold)">SCAN</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;">
+    <div class="waveform" id="waveform">
+      <div class="wave-bar" style="animation-delay:0s"></div>
+      <div class="wave-bar" style="animation-delay:0.1s"></div>
+      <div class="wave-bar" style="animation-delay:0.2s"></div>
+      <div class="wave-bar" style="animation-delay:0.3s"></div>
+      <div class="wave-bar" style="animation-delay:0.15s"></div>
+      <div class="wave-bar" style="animation-delay:0.05s"></div>
+    </div>
+    <div class="status-badge" id="status-badge">STANDBY</div>
+  </div>
+</header>
+
+<!-- No Camera Overlay -->
+<div class="no-camera" id="no-camera">
+  <div class="icon">📷</div>
+  <h2>DEEP SCAN</h2>
+  <p>Advanced computer-vision body scanner. Uses edge detection, thermal mapping, motion analysis & depth estimation.</p>
+  <button class="start-btn" onclick="initCamera()">INITIALIZE SCANNER</button>
+  <p style="font-size:0.6rem;color:#aaa;margin-top:8px;">Camera access required · No data is stored or transmitted</p>
+</div>
+
+<!-- Main Viewport -->
+<div class="viewport" id="viewport" style="display:none;">
+  <div class="camera-wrap">
+    <video id="video" autoplay playsinline muted></video>
+    <canvas id="processing-canvas"></canvas>
+    <canvas id="main-canvas"></canvas>
+
+    <!-- HUD -->
+    <div class="hud">
+      <div class="grid-overlay"></div>
+      <div class="scan-line" id="scan-line"></div>
+      <div class="corner tl"></div>
+      <div class="corner tr"></div>
+      <div class="corner bl"></div>
+      <div class="corner br"></div>
+      <div class="reticle"></div>
+
+      <div class="data-tl" id="data-tl">
+        SYS: NEXUS-7<br>
+        RES: —<br>
+        FPS: —<br>
+        ALG: INIT
+      </div>
+
+      <div class="data-tr" id="data-tr">
+        EDGE: —<br>
+        CONTRAST: —<br>
+        MOTION: —<br>
+        DEPTH: —
+      </div>
+
+      <div class="data-bl" id="data-bl">
+        SCAN: ACTIVE<br>
+        MODE: EDGE<br>
+        INT: HIGH
+      </div>
+
+      <div class="data-br" id="data-br">
+        LAT: —<br>
+        OBJECTS: 0<br>
+        ALERT: NONE
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Panel -->
+  <div class="bottom-panel">
+    <div class="detection-bar">
+      <div class="detection-fill" id="detection-fill"></div>
+    </div>
+
+    <div class="modes">
+      <button class="mode-btn active" onclick="setMode('edge')" data-mode="edge">⬡ EDGE X-RAY</button>
+      <button class="mode-btn" onclick="setMode('thermal')" data-mode="thermal">🌡 THERMAL</button>
+      <button class="mode-btn" onclick="setMode('bones')" data-mode="bones">🦴 BONE MAP</button>
+      <button class="mode-btn" onclick="setMode('density')" data-mode="density">◈ DENSITY</button>
+      <button class="mode-btn" onclick="setMode('motion')" data-mode="motion">≋ MOTION</button>
+      <button class="mode-btn" onclick="setMode('sonar')" data-mode="sonar">◎ SONAR</button>
+    </div>
+
+    <div class="controls">
+      <button class="ctrl-btn" onclick="toggleCamera()" title="Flip camera">🔄</button>
+      <button class="ctrl-btn" onclick="toggleScan()" title="Pause scan" id="pause-btn">⏸</button>
+      <button class="capture-btn" onclick="capture()" title="Capture scan"></button>
+      <button class="ctrl-btn" onclick="showAnalysis()" title="Analysis">📊</button>
+      <button class="ctrl-btn" onclick="toggleInvert()" title="Invert">◑</button>
+    </div>
+  </div>
+</div>
+
+<!-- Analysis Popup -->
+<div class="analysis-popup" id="analysis-popup">
+  <div class="popup-title">SCAN ANALYSIS</div>
+  <div class="analysis-row">
+    <span class="analysis-label">Edge Density</span>
+    <div class="analysis-bar-wrap"><div class="analysis-bar-fill" id="bar-edge" style="width:0%"></div></div>
+    <span class="analysis-value highlight" id="val-edge">—</span>
+  </div>
+  <div class="analysis-row">
+    <span class="analysis-label">Contrast Index</span>
+    <div class="analysis-bar-wrap"><div class="analysis-bar-fill" id="bar-contrast" style="width:0%;background:linear-gradient(90deg,var(--gold),var(--gold2))"></div></div>
+    <span class="analysis-value" id="val-contrast">—</span>
+  </div>
+  <div class="analysis-row">
+    <span class="analysis-label">Motion Level</span>
+    <div class="analysis-bar-wrap"><div class="analysis-bar-fill" id="bar-motion" style="width:0%;background:linear-gradient(90deg,#FF6B35,#FF3A2F)"></div></div>
+    <span class="analysis-value warning" id="val-motion">—</span>
+  </div>
+  <div class="analysis-row">
+    <span class="analysis-label">Bright Objects</span>
+    <span class="analysis-value highlight" id="val-objects">—</span>
+  </div>
+  <div class="analysis-row">
+    <span class="analysis-label">Dark Masses</span>
+    <span class="analysis-value" id="val-dark">—</span>
+  </div>
+  <div class="analysis-row">
+    <span class="analysis-label">Scan Mode</span>
+    <span class="analysis-value" id="val-mode">EDGE X-RAY</span>
+  </div>
+  <button class="popup-close" onclick="closeAnalysis()">CLOSE ANALYSIS ×</button>
+</div>
+
+<canvas id="processing-canvas" style="display:none"></canvas>
+
+<script>
+let stream, video, canvas, ctx, procCanvas, procCtx;
+let currentMode = 'edge';
+let scanning = true;
+let inverted = false;
+let facingMode = 'environment';
+let animId;
+let prevFrame = null;
+let frameCount = 0;
+let lastTime = performance.now();
+let fps = 0;
+
+// Stats
+let stats = { edge: 0, contrast: 0, motion: 0, objects: 0, dark: 0 };
+
+function initCamera() {
+  video = document.getElementById('video');
+  canvas = document.getElementById('main-canvas');
+  ctx = canvas.getContext('2d', { willReadFrequently: true });
+  procCanvas = document.getElementById('processing-canvas');
+  procCtx = procCanvas.getContext('2d', { willReadFrequently: true });
+
+  document.getElementById('no-camera').style.display = 'none';
+  document.getElementById('viewport').style.display = 'flex';
+
+  startCamera();
+}
+
+async function startCamera() {
+  if (stream) { stream.getTracks().forEach(t => t.stop()); }
+
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: {
+        facingMode,
+        width: { ideal: 1280 },
+        height: { ideal: 720 }
+      },
+      audio: false
+    });
+
+    video.srcObject = stream;
+    video.onloadedmetadata = () => {
+      video.play();
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      procCanvas.width = video.videoWidth;
+      procCanvas.height = video.videoHeight;
+      document.getElementById('status-badge').textContent = 'SCANNING';
+      document.getElementById('data-tl').innerHTML =
+        `SYS: NEXUS-7<br>RES: ${video.videoWidth}×${video.videoHeight}<br>FPS: —<br>ALG: ACTIVE`;
+      requestAnimationFrame(processFrame);
+    };
+  } catch (e) {
+    document.getElementById('no-camera').style.display = 'flex';
+    document.getElementById('viewport').style.display = 'none';
+    alert('Camera access denied. Please allow camera permissions and try again.');
+  }
+}
+
+function toggleCamera() {
+  facingMode = facingMode === 'environment' ? 'user' : 'environment';
+  startCamera();
+}
+
+function processFrame(timestamp) {
+  if (!scanning) { animId = requestAnimationFrame(processFrame); return; }
+
+  // FPS
+  frameCount++;
+  if (timestamp - lastTime >= 1000) {
+    fps = Math.round(frameCount * 1000 / (timestamp - lastTime));
+    frameCount = 0;
+    lastTime = timestamp;
+  }
+
+  const W = canvas.width, H = canvas.height;
+
+  // Draw video to proc canvas
+  procCtx.drawImage(video, 0, 0, W, H);
+  const imageData = procCtx.getImageData(0, 0, W, H);
+  const data = imageData.data;
+
+  // Get previous frame for motion
+  let prevData = prevFrame ? prevFrame.data : null;
+
+  // Output canvas
+  ctx.clearRect(0, 0, W, H);
+
+  let outData;
+
+  switch (currentMode) {
+    case 'edge':    outData = applyEdgeXray(data, W, H); break;
+    case 'thermal': outData = applyThermal(data, W, H); break;
+    case 'bones':   outData = applyBones(data, W, H); break;
+    case 'density': outData = applyDensity(data, W, H); break;
+    case 'motion':  outData = applyMotion(data, prevData, W, H); break;
+    case 'sonar':   outData = applySonar(data, W, H, timestamp); break;
+    default:        outData = applyEdgeXray(data, W, H);
+  }
+
+  const outImageData = new ImageData(outData, W, H);
+  ctx.putImageData(outImageData, 0, 0);
+
+  // Overlay HUD elements on canvas
+  drawHUDCanvas(W, H, timestamp);
+
+  // Save frame
+  prevFrame = imageData;
+
+  // Update HUD text
+  updateHUD();
+
+  animId = requestAnimationFrame(processFrame);
+}
+
+// === EDGE X-RAY MODE ===
+function applyEdgeXray(data, W, H) {
+  const out = new Uint8ClampedArray(data.length);
+  const gray = new Float32Array(W * H);
+
+  // Grayscale
+  for (let i = 0; i < W * H; i++) {
+    const r = data[i*4], g = data[i*4+1], b = data[i*4+2];
+    gray[i] = 0.299*r + 0.587*g + 0.114*b;
+  }
+
+  // Sobel edge detection
+  let edgeSum = 0;
+  let edgeCount = 0;
+
+  for (let y = 1; y < H-1; y++) {
+    for (let x = 1; x < W-1; x++) {
+      const idx = y*W+x;
+      const gx =
+        -gray[(y-1)*W+(x-1)] + gray[(y-1)*W+(x+1)]
+        -2*gray[y*W+(x-1)] + 2*gray[y*W+(x+1)]
+        -gray[(y+1)*W+(x-1)] + gray[(y+1)*W+(x+1)];
+      const gy =
+        -gray[(y-1)*W+(x-1)] - 2*gray[(y-1)*W+x] - gray[(y-1)*W+(x+1)]
+        +gray[(y+1)*W+(x-1)] + 2*gray[(y+1)*W+x] + gray[(y+1)*W+(x+1)];
+
+      const mag = Math.min(255, Math.sqrt(gx*gx + gy*gy));
+
+      // X-ray look: dark background, bright edges
+      let base = inverted ? mag : (255 - gray[idx]);
+      let edge = inverted ? (255 - mag) : mag;
+
+      // Blend: base image with edges highlighted
+      const combined = Math.min(255, base * 0.3 + edge * 0.9);
+
+      edgeSum += mag;
+      edgeCount++;
+
+      const i4 = idx*4;
+      // X-ray color: blue-white tones
+      if (edge > 80) {
+        out[i4] = Math.min(255, edge * 0.7);
+        out[i4+1] = Math.min(255, edge * 0.95);
+        out[i4+2] = 255;
+      } else {
+        const v = Math.floor(combined);
+        out[i4] = v * 0.7;
+        out[i4+1] = v * 0.85;
+        out[i4+2] = v;
+      }
+      out[i4+3] = 255;
+    }
+  }
+
+  stats.edge = Math.round(edgeSum / edgeCount / 255 * 100);
+  return out;
+}
+
+// === THERMAL MODE ===
+function applyThermal(data, W, H) {
+  const out = new Uint8ClampedArray(data.length);
+  let contrastSum = 0;
+
+  for (let i = 0; i < W * H; i++) {
+    const r = data[i*4], g = data[i*4+1], b = data[i*4+2];
+    let intensity = (0.299*r + 0.587*g + 0.114*b) / 255;
+    if (inverted) intensity = 1 - intensity;
+    contrastSum += intensity;
+
+    let tr, tg, tb;
+    if (intensity < 0.25) {
+      tr = 0; tg = 0; tb = Math.floor(intensity * 4 * 255);
+    } else if (intensity < 0.5) {
+      const t = (intensity - 0.25) * 4;
+      tr = 0; tg = Math.floor(t * 255); tb = Math.floor((1-t) * 255);
+    } else if (intensity < 0.75) {
+      const t = (intensity - 0.5) * 4;
+      tr = Math.floor(t * 255); tg = 255; tb = 0;
+    } else {
+      const t = (intensity - 0.75) * 4;
+      tr = 255; tg = Math.floor((1-t) * 255); tb = 0;
+    }
+
+    const i4 = i*4;
+    out[i4] = tr; out[i4+1] = tg; out[i4+2] = tb; out[i4+3] = 255;
+  }
+
+  stats.contrast = Math.round(contrastSum / (W*H) * 100);
+  return out;
+}
+
+// === BONE MAP MODE ===
+function applyBones(data, W, H) {
+  const out = new Uint8ClampedArray(data.length);
+  const gray = new Float32Array(W * H);
+  let brightCount = 0, darkCount = 0;
+
+  for (let i = 0; i < W * H; i++) {
+    const r = data[i*4], g = data[i*4+1], b = data[i*4+2];
+    gray[i] = 0.299*r + 0.587*g + 0.114*b;
+    if (gray[i] > 180) brightCount++;
+    if (gray[i] < 60) darkCount++;
+  }
+
+  stats.objects = brightCount;
+  stats.dark = darkCount;
+
+  // Enhance contrast dramatically + invert for bone look
+  for (let y = 1; y < H-1; y++) {
+    for (let x = 1; x < W-1; x++) {
+      const idx = y*W+x;
+      let v = gray[idx];
+
+      // Gamma correction + invert for xray
+      v = 255 - Math.pow(v/255, 0.4) * 255;
+
+      // Local contrast enhancement
+      let sum = 0, n = 0;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          sum += gray[(y+dy)*W+(x+dx)];
+          n++;
+        }
+      }
+      const local = sum / n;
+      const contrast = v + (v - (255-local)) * 1.5;
+      v = Math.max(0, Math.min(255, contrast));
+
+      if (inverted) v = 255 - v;
+
+      const i4 = idx*4;
+      // Bone color palette: warm whites and yellows for dense, dark for soft tissue
+      if (v > 200) {
+        out[i4] = 255; out[i4+1] = 255; out[i4+2] = 240;
+      } else if (v > 140) {
+        const t = (v-140)/60;
+        out[i4] = Math.floor(180 + t*75); out[i4+1] = Math.floor(160 + t*95); out[i4+2] = Math.floor(120 + t*120);
+      } else {
+        out[i4] = Math.floor(v*0.3); out[i4+1] = Math.floor(v*0.4); out[i4+2] = Math.floor(v*0.5);
+      }
+      out[i4+3] = 255;
+    }
+  }
+
+  return out;
+}
+
+// === DENSITY MODE ===
+function applyDensity(data, W, H) {
+  const out = new Uint8ClampedArray(data.length);
+
+  for (let i = 0; i < W * H; i++) {
+    const r = data[i*4], g = data[i*4+1], b = data[i*4+2];
+    let density = (r*0.299 + g*0.587 + b*0.114) / 255;
+    if (inverted) density = 1 - density;
+
+    const i4 = i*4;
+
+    // Dense = bright, sparse = dark colored layers
+    if (density > 0.8) {
+      out[i4] = 255; out[i4+1] = 255; out[i4+2] = 255; // Dense white (metal/bone)
+    } else if (density > 0.6) {
+      out[i4] = Math.floor(200 * (density-0.6)*5); out[i4+1] = 230; out[i4+2] = 200; // Medium green
+    } else if (density > 0.4) {
+      out[i4] = 0; out[i4+1] = Math.floor(200 * (density-0.4)*5); out[i4+2] = 255; // Blue
+    } else if (density > 0.2) {
+      out[i4] = Math.floor(density * 200); out[i4+1] = 0; out[i4+2] = Math.floor(density * 150); // Purple
+    } else {
+      out[i4] = 0; out[i4+1] = 0; out[i4+2] = Math.floor(density * 100); // Very dark
+    }
+    out[i4+3] = 255;
+  }
+
+  return out;
+}
+
+// === MOTION DETECTION MODE ===
+function applyMotion(data, prevData, W, H) {
+  const out = new Uint8ClampedArray(data.length);
+  let motionSum = 0;
+
+  for (let i = 0; i < W * H; i++) {
+    const i4 = i*4;
+    const r = data[i4], g = data[i4+1], b = data[i4+2];
+    const gray = 0.299*r + 0.587*g + 0.114*b;
+
+    let diff = 0;
+    if (prevData) {
+      const pr = prevData[i4], pg = prevData[i4+1], pb = prevData[i4+2];
+      const pgray = 0.299*pr + 0.587*pg + 0.114*pb;
+      diff = Math.abs(gray - pgray);
+      motionSum += diff;
+    }
+
+    const v = inverted ? 255 - gray : gray;
+
+    if (diff > 20) {
+      // Motion highlighted in orange-red
+      out[i4] = Math.min(255, diff * 3);
+      out[i4+1] = Math.max(0, diff - 20);
+      out[i4+2] = 0;
+    } else {
+      // Static areas in blue-gray
+      out[i4] = v * 0.2;
+      out[i4+1] = v * 0.3;
+      out[i4+2] = v * 0.5;
+    }
+    out[i4+3] = 255;
+  }
+
+  stats.motion = prevData ? Math.round(motionSum / (W*H) / 255 * 100) : 0;
+  return out;
+}
+
+// === SONAR MODE ===
+function applySonar(data, W, H, timestamp) {
+  const out = new Uint8ClampedArray(data.length);
+  const cx = W/2, cy = H/2;
+  const maxR = Math.sqrt(cx*cx + cy*cy);
+  const wave = (timestamp / 1000) % 2; // 0–2 period
+
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const i = y*W+x;
+      const i4 = i*4;
+      const r = data[i4], g = data[i4+1], b = data[i4+2];
+      const gray = 0.299*r + 0.587*g + 0.114*b;
+
+      const dx = x-cx, dy = y-cy;
+      const dist = Math.sqrt(dx*dx+dy*dy) / maxR; // 0-1
+      const angle = (Math.atan2(dy, dx) + Math.PI) / (2*Math.PI); // 0-1
+
+      // Sonar sweep
+      const sweep = wave / 2; // 0-1
+      const angDiff = Math.abs(angle - sweep);
+      const sweepGlow = Math.max(0, 1 - angDiff * 10) * (gray/255);
+
+      let v = inverted ? 255-gray : gray;
+      const sonarV = Math.floor(sweepGlow * 255);
+
+      out[i4] = Math.min(255, v * 0.1 + sonarV * 0.8);
+      out[i4+1] = Math.min(255, v * 0.3 + sonarV * 1.0);
+      out[i4+2] = Math.min(255, v * 0.1 + sonarV * 0.6);
+      out[i4+3] = 255;
+    }
+  }
+
+  return out;
+}
+
+// === CANVAS HUD ELEMENTS ===
+function drawHUDCanvas(W, H, timestamp) {
+  // Animated rings at center
+  const cx = W/2, cy = H/2;
+  const t = timestamp/1000;
+
+  ctx.save();
+  for (let i = 0; i < 3; i++) {
+    const r = 60 + i*40 + (t * 20 % 40);
+    const alpha = Math.max(0, 0.15 - i * 0.04);
+    ctx.strokeStyle = `rgba(200,169,110,${alpha})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI*2);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Corner measurement ticks
+  ctx.save();
+  ctx.strokeStyle = 'rgba(200,169,110,0.5)';
+  ctx.lineWidth = 1;
+  ctx.font = '10px "Share Tech Mono"';
+  ctx.fillStyle = 'rgba(200,169,110,0.6)';
+
+  // Draw tick marks along edges
+  for (let x = 50; x < W-50; x += 50) {
+    ctx.beginPath();
+    ctx.moveTo(x, 5); ctx.lineTo(x, 12);
+    ctx.moveTo(x, H-5); ctx.lineTo(x, H-12);
+    ctx.stroke();
+  }
+  for (let y = 80; y < H-20; y += 50) {
+    ctx.beginPath();
+    ctx.moveTo(5, y); ctx.lineTo(12, y);
+    ctx.moveTo(W-5, y); ctx.lineTo(W-12, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// === UI FUNCTIONS ===
+function setMode(mode) {
+  currentMode = mode;
+  document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+  document.querySelector(`[data-mode="${mode}"]`).classList.add('active');
+
+  const names = {
+    edge: 'EDGE X-RAY', thermal: 'THERMAL', bones: 'BONE MAP',
+    density: 'DENSITY', motion: 'MOTION', sonar: 'SONAR'
+  };
+  document.getElementById('data-bl').innerHTML =
+    `SCAN: ACTIVE<br>MODE: ${names[mode]}<br>INT: HIGH`;
+  document.getElementById('val-mode').textContent = names[mode];
+}
+
+function toggleScan() {
+  scanning = !scanning;
+  document.getElementById('pause-btn').textContent = scanning ? '⏸' : '▶';
+  document.getElementById('status-badge').textContent = scanning ? 'SCANNING' : 'PAUSED';
+}
+
+function toggleInvert() {
+  inverted = !inverted;
+}
+
+let captureEl = null;
+function capture() {
+  // Flash
+  const flash = document.getElementById('flash');
+  flash.classList.add('active');
+  setTimeout(() => flash.classList.remove('active'), 100);
+
+  // Save canvas as image
+  const link = document.createElement('a');
+  link.download = `nexus-scan-${Date.now()}.png`;
+  link.href = canvas.toDataURL('image/png');
+  link.click();
+}
+
+function updateHUD() {
+  // Detection fill bar
+  const fill = Math.min(100, stats.edge * 1.5);
+  document.getElementById('detection-fill').style.width = fill + '%';
+
+  // TR data
+  document.getElementById('data-tr').innerHTML =
+    `EDGE: ${stats.edge}%<br>CONTRAST: ${stats.contrast}%<br>MOTION: ${stats.motion}%<br>FPS: ${fps}`;
+
+  // BR data
+  const alertLevel = stats.motion > 30 ? 'MOTION!' : stats.objects > 10000 ? 'DENSE OBJ' : 'NONE';
+  document.getElementById('data-br').innerHTML =
+    `BRIGHT: ${Math.round(stats.objects/1000)}K px<br>DARK: ${Math.round(stats.dark/1000)}K px<br>ALERT: ${alertLevel}`;
+
+  // TL data
+  document.getElementById('data-tl').innerHTML =
+    `SYS: NEXUS-7<br>RES: ${canvas.width}×${canvas.height}<br>FPS: ${fps}<br>ALG: ACTIVE`;
+}
+
+function showAnalysis() {
+  document.getElementById('bar-edge').style.width = stats.edge + '%';
+  document.getElementById('bar-contrast').style.width = stats.contrast + '%';
+  document.getElementById('bar-motion').style.width = Math.min(100, stats.motion * 10) + '%';
+  document.getElementById('val-edge').textContent = stats.edge + '%';
+  document.getElementById('val-contrast').textContent = stats.contrast + '%';
+  document.getElementById('val-motion').textContent = stats.motion + '%';
+  document.getElementById('val-objects').textContent = Math.round(stats.objects/1000) + 'K px';
+  document.getElementById('val-dark').textContent = Math.round(stats.dark/1000) + 'K px';
+
+  document.getElementById('analysis-popup').classList.add('show');
+}
+
+function closeAnalysis() {
+  document.getElementById('analysis-popup').classList.remove('show');
+}
+
+// Close popup on outside tap
+document.addEventListener('click', e => {
+  const popup = document.getElementById('analysis-popup');
+  if (popup.classList.contains('show') && !popup.contains(e.target)) {
+    closeAnalysis();
+  }
+});
+</script>
+</body>
+</html>
